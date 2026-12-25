@@ -56,6 +56,8 @@ RUN set -eux; \
         libjpeg-turbo \
         libmcrypt \
         libpng \
+        # mbstring 在 8.6 需要自己编，运行时依赖 oniguruma
+        oniguruma \
         supervisor \
         tzdata \
         vim \
@@ -108,11 +110,13 @@ RUN set -eux; \
 #      · mcrypt：PECL 最新 1.0.9 在 PHP 8.6 上编译失败（php_stream_filter_alloc 变 5 参、
 #        INI_STR 宏变化等）；GitHub master 已修复（commit e605802，2026-12-01），
 #        先钉住该 commit 并校验 SHA256；等 PECL 发布 1.0.10 再切回 PECL
+#      · mbstring：8.6 官方镜像 configure 去掉了 --enable-mbstring（8.5 及以前内置），
+#        不装的话 PHPUnit 直接报 "mbstring extension is not available"，必须显式安装
 # ---------------------------------------------------------------------------
 RUN set -eux; \
     apk add --no-cache --virtual .php-build-deps \
         autoconf gcc make musl-dev linux-headers \
-        icu-dev libjpeg-turbo-dev libmcrypt-dev libpng-dev freetype-dev; \
+        icu-dev libjpeg-turbo-dev libmcrypt-dev libpng-dev freetype-dev oniguruma-dev; \
     mkdir -p /tmp/php-ext; \
     # --- redis（PECL 6.4.0） ---
     curl -fsSL -o /tmp/php-ext/redis.tgz "https://pecl.php.net/get/redis-6.4.0.tgz"; \
@@ -140,7 +144,7 @@ RUN set -eux; \
     # 注意：PHP 8.5 起 opcache 已静态编译进 PHP 核心（镜像里 php -m 直接有 Zend OPcache），
     # 不能再走 docker-php-ext-install opcache —— 那会因为 ext/opcache 不产出 modules/*.so 而失败：
     #   cp: can't stat 'modules/*': No such file or directory
-    docker-php-ext-install -j"$(nproc)" pdo_mysql mysqli gd exif fileinfo intl; \
+    docker-php-ext-install -j"$(nproc)" pdo_mysql mysqli gd exif fileinfo intl mbstring; \
     docker-php-ext-enable redis mcrypt; \
     docker-php-source delete; \
     rm -rf /tmp/pear; \
@@ -150,7 +154,7 @@ RUN set -eux; \
 # 构建期断言：扩展真的被编译进去了，而不是"看起来装过"
 # 注意：opcache 的模块名是 "Zend OPcache"（Zend 扩展），用 extension_loaded('opcache') 永远是 false
 RUN set -eux; \
-    for ext in pdo_mysql mysqli gd exif fileinfo intl redis mcrypt; do \
+    for ext in pdo_mysql mysqli gd exif fileinfo intl mbstring redis mcrypt; do \
         php -r "exit(extension_loaded('$ext') ? 0 : 1);" \
           || { echo "FATAL: PHP extension missing: $ext"; php -m; exit 1; }; \
     done; \

@@ -167,7 +167,7 @@ printf '    opcache.jit = %s\n' "${JIT:-未设置}"
 head_ "5. 组件版本与扩展"
 docker exec "$NAME" php -v 2>&1 | head -1 | sed 's/^/    /'
 docker exec "$NAME" nginx -v 2>&1 | sed 's/^/    /'
-for e in pdo_mysql mysqli gd exif fileinfo intl redis mcrypt; do
+for e in pdo_mysql mysqli gd exif fileinfo intl mbstring redis mcrypt; do
   docker exec "$NAME" php -r "exit(extension_loaded('$e')?0:1);" 2>/dev/null \
     && ok "扩展 $e" || bad "扩展 $e 缺失"
 done
