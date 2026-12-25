@@ -159,6 +159,17 @@ EX=$(docker exec "$NAME" php -i 2>/dev/null | tr -d '\r' \
       | grep -i '^expose_php' | awk '{print $3}')
 [ "$EX" = "Off" ] && ok "expose_php = Off" || bad "expose_php = [$EX]"
 
+EA=$(docker exec "$NAME" php -i 2>/dev/null | tr -d '\r' \
+      | grep -i '^zend\.exception_ignore_args' | awk '{print $3}')
+[ "$EA" = "On" ] && ok "zend.exception_ignore_args = On" || bad "zend.exception_ignore_args = [$EA]"
+
+EL=$(docker exec "$NAME" php -i 2>/dev/null | tr -d '\r' \
+      | grep -i '^zend\.exception_string_param_max_len' | awk '{print $3}')
+[ "$EL" = "0" ] && ok "zend.exception_string_param_max_len = 0" || bad "zend.exception_string_param_max_len = [$EL]"
+
+GZ=$(docker exec "$NAME" sh -c 'nginx -T 2>/dev/null | grep -c "gzip_types.*application/json"' 2>/dev/null | tr -d '\r')
+[ "${GZ:-0}" -ge 1 ] && ok "nginx gzip_types 含 application/json" || bad "nginx 未配置 gzip_types application/json"
+
 JIT=$(docker exec "$NAME" php -i 2>/dev/null | tr -d '\r' \
       | grep -i '^opcache\.jit =>' | awk '{print $3}')
 printf '    opcache.jit = %s\n' "${JIT:-未设置}"
