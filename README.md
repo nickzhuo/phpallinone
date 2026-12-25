@@ -18,12 +18,19 @@
   - mcrypt 钉到 **1.0.9**：1.0.7 在 8.4/8.5 上能编译但运行时崩（`Undefined symbol "php_rand"`）
   - **PHP 8.5 起 opcache 已静态编译进核心**，不能再 `docker-php-ext-install opcache`
   - 运行期去掉 git / openssh-client / py3-pip（`python3` 保留，supervisor 依赖它）
+* 26.12.25 升级 **PHP 8.6.1**（8.6.0 于 2026-11-19 发布，取 12-17 安全版 8.6.1）。
+  - 官方 8.6 镜像不再自带 pecl/pear（去掉了 `--with-pear`），扩展改为源码 phpize 编译：
+    redis 换 **6.4.0**（PECL 最新，支持 8.6）；mcrypt 的 PECL 1.0.9 在 8.6 上编译失败
+    （`php_stream_filter_alloc` 变 5 参等），改用 GitHub master（commit `e605802`，2026-12-01
+    的 8.6 修复）并校验 SHA256，等 PECL 发 1.0.10 后再切回
+  - ⚠️ docker-library 的 8.6 fpm 镜像目前是 **ZTS** 构建（8.2~8.5 是 NTS，`php -v` 末尾有 ZTS
+    标记）；所有扩展已在该镜像上实测编译通过
 
 > **注意**：如需从 git source 安装 composer 包或拉 SSH 私有仓库，请在子镜像里自行补装 git / openssh-client。
 
 ## 配置
 * Nginx: 1.30.6
-* PHP: 8.5.12
+* PHP: 8.6.1
 * ALPINE: 3.24
 
 ## 详细说明
