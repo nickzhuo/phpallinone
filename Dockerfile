@@ -1,6 +1,14 @@
 # ---------------------------------------------------------------------------
 # 全功能 PHP 栈：Nginx + PHP-FPM + Supervisor（面向 Symfony）
 #
+# 【2026-12-25 升级：PHP 8.5 -> 8.6】
+#   当前 PHP 8.6.1（2026-12-17 安全版）。8.6.0 于 2026-11-19 发布。
+#   两个必须知道的 8.6 变化：
+#   1) docker-library 的 8.6 fpm 镜像目前是 **ZTS** 构建（--enable-zts，
+#      与 8.2~8.5 的 NTS 不同）；扩展已在 ZTS 下实测编译通过。
+#   2) 官方镜像 8.6 去掉了 --with-pear，**不再自带 pecl/pear**，
+#      扩展改为下载源码 tarball -> phpize -> make install（见第 3 步）。
+#
 # 【2026-10-24 升级：PHP 8.2 -> 8.5】
 #   8.2 安全支持 2026-12-31 到期；8.4 的 active support 同样在 2026-12-31 结束。
 #   8.5 active 到 2027-12-31、security 到 2029-12-31，故一步到位跳 8.5。
@@ -10,7 +18,7 @@
 #   官方修复版本：8.5.12 / 8.4.27 / 8.3.36 / 8.2.35
 # ---------------------------------------------------------------------------
 
-FROM php:8.5.12-fpm-alpine3.24
+FROM php:8.6.1-fpm-alpine3.24
 
 LABEL org.opencontainers.image.title="phpallinone" \
       org.opencontainers.image.description="Nginx + PHP-FPM + Supervisor all-in-one image for Symfony (OPcache + JIT)" \
@@ -94,15 +102,40 @@ RUN set -eux; \
 #    - 构建期依赖放 .php-build-deps，编译完删掉（原脚本把 gcc/rust/cargo 全留下了）
 #    - 运行期库（libpng/libjpeg-turbo/freetype/icu-libs/libmcrypt）已在第 1 步显式安装，
 #      避免 apk del 时被当作孤儿依赖连带删除
+#    - 【2026-12-25 PHP 8.6】官方镜像从 8.6 起不再带 pecl/pear（configure 去掉了
+#      --with-pear），扩展改为：下载源码 tarball -> phpize -> configure -> make install
+#      · redis 6.4.0：PECL 最新稳定版（2026-12-22 发布），官方支持 PHP 8.6
+#      · mcrypt：PECL 最新 1.0.9 在 PHP 8.6 上编译失败（php_stream_filter_alloc 变 5 参、
+#        INI_STR 宏变化等）；GitHub master 已修复（commit e605802，2026-12-01），
+#        先钉住该 commit 并校验 SHA256；等 PECL 发布 1.0.10 再切回 PECL
 # ---------------------------------------------------------------------------
 RUN set -eux; \
     apk add --no-cache --virtual .php-build-deps \
         autoconf gcc make musl-dev linux-headers \
         icu-dev libjpeg-turbo-dev libmcrypt-dev libpng-dev freetype-dev; \
-    pecl update-channels; \
-    # mcrypt 必须 >= 1.0.9：1.0.7 在 PHP 8.4/8.5 上能编译通过但运行时崩
-    # （Undefined symbol "php_rand"），1.0.9 的 changelog 明确支持 8.4/8.5
-    pecl install mcrypt-1.0.9 redis; \
+    mkdir -p /tmp/php-ext; \
+    # --- redis（PECL 6.4.0） ---
+    curl -fsSL -o /tmp/php-ext/redis.tgz "https://pecl.php.net/get/redis-6.4.0.tgz"; \
+    mkdir /tmp/php-ext/redis; \
+    tar -xzf /tmp/php-ext/redis.tgz -C /tmp/php-ext/redis --strip-components=1; \
+    cd /tmp/php-ext/redis; \
+    phpize; \
+    ./configure; \
+    make -j"$(nproc)"; \
+    make install; \
+    cd /; \
+    # --- mcrypt（GitHub master，含 PHP 8.6 修复） ---
+    curl -fsSL -o /tmp/php-ext/mcrypt.tar.gz "https://github.com/php/pecl-encryption-mcrypt/archive/e605802acc4fb3b181e75e81f1e2d2481fe63f8c.tar.gz"; \
+    echo "446df75e282b9ca502c6454cb04eceb3421e13de76e6db824936a011ba64c5f4  /tmp/php-ext/mcrypt.tar.gz" | sha256sum -c -; \
+    mkdir /tmp/php-ext/mcrypt; \
+    tar -xzf /tmp/php-ext/mcrypt.tar.gz -C /tmp/php-ext/mcrypt --strip-components=1; \
+    cd /tmp/php-ext/mcrypt; \
+    phpize; \
+    ./configure; \
+    make -j"$(nproc)"; \
+    make install; \
+    cd /; \
+    rm -rf /tmp/php-ext; \
     docker-php-ext-configure gd --enable-gd --with-freetype --with-jpeg; \
     # 注意：PHP 8.5 起 opcache 已静态编译进 PHP 核心（镜像里 php -m 直接有 Zend OPcache），
     # 不能再走 docker-php-ext-install opcache —— 那会因为 ext/opcache 不产出 modules/*.so 而失败：
