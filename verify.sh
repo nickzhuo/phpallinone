@@ -135,6 +135,7 @@ min_safe_version() {
     8.3.*) echo "8.3.36" ;;
     8.4.*) echo "8.4.27" ;;
     8.5.*) echo "8.5.12" ;;
+    8.6.*) echo "8.6.1" ;;
     *)     echo "" ;;
   esac
 }
@@ -142,7 +143,7 @@ min_safe_version() {
 PV=$(docker exec "$NAME" php -r 'echo PHP_VERSION;' 2>/dev/null | tr -d '\r')
 MIN=$(min_safe_version "$PV")
 if [ -z "$MIN" ]; then
-  bad "PHP $PV 不在已知安全分支（8.2/8.3/8.4/8.5），需人工确认"
+  bad "PHP $PV 不在已知安全分支（8.2/8.3/8.4/8.5/8.6），需人工确认"
 elif [ "$(printf '%s\n%s\n' "$PV" "$MIN" | sort -V | head -1)" = "$MIN" ]; then
   ok "PHP $PV >= $MIN（CVE-2026-109618/109619 已修复）"
 else
