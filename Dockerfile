@@ -190,6 +190,9 @@ RUN set -eux; \
     printf '%s\n' \
         'cgi.fix_pathinfo=0' \
         'expose_php=Off' \
+        # 异常 trace 不带参数：省内存、省日志（参数里可能有敏感信息）
+        'zend.exception_ignore_args=On' \
+        'zend.exception_string_param_max_len=0' \
         'opcache.enable=1' \
         'opcache.enable_cli=1' \
         'opcache.memory_consumption=512' \
@@ -207,7 +210,9 @@ RUN set -eux; \
         'session.upload_progress.enabled=0' \
         > "$php_vars"; \
     grep -qx 'session.upload_progress.enabled=0' "$php_vars"; \
-    grep -qx 'expose_php=Off' "$php_vars"
+    grep -qx 'expose_php=Off' "$php_vars"; \
+    grep -qx 'zend.exception_ignore_args=On' "$php_vars"; \
+    grep -qx 'zend.exception_string_param_max_len=0' "$php_vars"
 
 # ---------------------------------------------------------------------------
 # 6. php-fpm 调优
